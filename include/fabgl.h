@@ -1,7 +1,6 @@
 #pragma once
 #include <stdint.h>
 #include <lilka.h>
-
 #define ASCII_SPC 0x20
 #define ASCII_TAB 0x09
 
@@ -30,7 +29,6 @@ enum class KbdMode {
 };
 
 namespace fabgl {
-
 enum VirtualKey {
     VK_NONE = 0,
     VK_0, VK_1, VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8, VK_9,
@@ -57,7 +55,6 @@ enum VirtualKey {
     VK_JOY1LEFT, VK_JOY1RIGHT, VK_JOY1UP, VK_JOY1DOWN, VK_JOY1A, VK_JOY1B, VK_JOY1C, VK_JOY1X, VK_JOY1Y, VK_JOY1Z,
     VK_JOY2LEFT, VK_JOY2RIGHT, VK_JOY2UP, VK_JOY2DOWN, VK_JOY2A, VK_JOY2B, VK_JOY2C, VK_JOY2X, VK_JOY2Y, VK_JOY2Z
 };
-
 struct LilkaOSKState {
     bool visible = false;
     bool dirty = false;
@@ -76,7 +73,6 @@ inline LilkaOSKState& getLilkaOSK() {
     static LilkaOSKState st;
     return st;
 }
-
 struct VirtualKeyItem {
     VirtualKey vk;
     bool down;
@@ -100,7 +96,6 @@ public:
     VirtualKeyItem queue[QSIZE];
     int head = 0, tail = 0;
     bool keyState[300] = {false};
-
     void injectVirtualKey(VirtualKey vk, bool down, bool lalt = false, bool ralt = false,
                           bool ctrl = false, bool shift = false, bool gui = false) {
         (void)ralt; (void)gui;
@@ -116,7 +111,6 @@ public:
             head = next;
         }
     }
-
     void syncBtn(const lilka::ButtonState& btn, VirtualKey vk1, VirtualKey vk2 = VK_NONE) {
         if (btn.justPressed) {
             injectVirtualKey(vk1, true);
@@ -126,14 +120,12 @@ public:
             if (vk2 != VK_NONE) injectVirtualKey(vk2, false);
         }
     }
-
     void releaseUpDown() {
         if (isVKDown(VK_UP)) injectVirtualKey(VK_UP, false);
         if (isVKDown(VK_KEMPSTON_UP)) injectVirtualKey(VK_KEMPSTON_UP, false);
         if (isVKDown(VK_DOWN)) injectVirtualKey(VK_DOWN, false);
         if (isVKDown(VK_KEMPSTON_DOWN)) injectVirtualKey(VK_KEMPSTON_DOWN, false);
     }
-
     void releaseGameCD(LilkaOSKState& osk) {
         if (osk.key1Down) {
             injectVirtualKey(VK_1, false);
@@ -144,7 +136,6 @@ public:
             osk.altFireDown = false;
         }
     }
-
     void closeOSK(LilkaOSKState& osk) {
         if (osk.heldKey != VK_NONE) {
             injectVirtualKey(osk.heldKey, false);
@@ -161,7 +152,6 @@ public:
         osk.visible = false;
         osk.dirty = false;
     }
-
     // Poll Lilka Keys
     void pollLilka() {
         static const VirtualKey oskKeys[4][10] = {
@@ -173,7 +163,6 @@ public:
 
         static uint32_t volHoldStart = 0;
         static uint32_t volLastRepeat = 0;
-
         uint32_t now = millis();
         lilka::State s = lilka::controller.getState();
         LilkaOSKState& osk = getLilkaOSK();
@@ -182,7 +171,6 @@ public:
         if (s.start.justPressed) {
             osk.startComboActive = false;
         }
-
         if (s.start.pressed) {
             if (s.up.justPressed) {
                 osk.startComboActive = true;
@@ -196,7 +184,6 @@ public:
                 injectVirtualKey(VK_VOLUMEUP, false);
                 volLastRepeat = now;
             }
-
             if (s.down.justPressed) {
                 osk.startComboActive = true;
                 releaseUpDown();
@@ -210,7 +197,6 @@ public:
                 volLastRepeat = now;
             }
         }
-
         if (s.start.justReleased) {
             if (!osk.startComboActive) {
                 if (osk.visible) closeOSK(osk);
@@ -221,31 +207,28 @@ public:
             volHoldStart = 0;
         }
 
-        if (s.select.justPressed) {
+        // SELECT toggles the on-screen keyboard once per physical press.
+        // Initialize from the current state to avoid a false press at startup.
+        static bool selectStateInitialized = false;
+        static bool selectWasPressed = false;
+
+        if (!selectStateInitialized) {
+            selectWasPressed = s.select.pressed;
+            selectStateInitialized = true;
+        } else if (s.select.pressed && !selectWasPressed) {
             if (osk.visible) {
                 closeOSK(osk);
             } else {
-                injectVirtualKey(VK_ESCAPE, true);
-            }
-        } else if (s.select.justReleased && isVKDown(VK_ESCAPE)) {
-            injectVirtualKey(VK_ESCAPE, false);
-        }
-
-        bool bothDSelect = s.d.pressed && s.select.pressed;
-        if (bothDSelect) {
-            if (!osk.oskComboActive) {
-                osk.oskComboActive = true;
                 releaseGameCD(osk);
-                if (osk.visible) {
-                    closeOSK(osk);
-                } else {
-                    osk.visible = true;
-                    osk.dirty = true;
-                }
+                osk.visible = true;
+                osk.dirty = true;
             }
-        } else if (!s.c.pressed && !s.d.pressed) {
-            osk.oskComboActive = false;
         }
+        selectWasPressed = s.select.pressed;
+
+        // The OSK is controlled by SELECT alone; D remains AltFire.
+        const bool bothDSelect = false;
+        osk.oskComboActive = false;
 
         if (osk.visible) {
             if (!s.start.pressed) {
@@ -254,7 +237,6 @@ public:
             }
             if (s.left.justPressed) { osk.col = (osk.col + 9) % 10; osk.dirty = true; }
             if (s.right.justPressed) { osk.col = (osk.col + 1) % 10; osk.dirty = true; }
-
             if (s.a.justPressed) {
                 VirtualKey vk = oskKeys[osk.row][osk.col];
                 if (vk == VK_LSHIFT) {
@@ -273,7 +255,6 @@ public:
                 injectVirtualKey(osk.heldKey, false);
                 osk.heldKey = VK_NONE;
             }
-
             if (s.b.justPressed) {
                 closeOSK(osk);
             }
@@ -286,7 +267,6 @@ public:
             syncBtn(s.right, VK_RIGHT, VK_KEMPSTON_RIGHT);
             syncBtn(s.a, VK_KEMPSTON_FIRE, VK_RETURN);
             syncBtn(s.b, VK_SPACE);
-
             if (!bothDSelect && !osk.oskComboActive) {
                 if (s.c.justPressed && !osk.key1Down) {
                     osk.key1Down = true;
@@ -297,7 +277,6 @@ public:
                     injectVirtualKey(VK_KEMPSTON_ALTFIRE, true);
                 }
             }
-
             if ((s.c.justReleased || !s.c.pressed) && osk.key1Down) {
                 osk.key1Down = false;
                 injectVirtualKey(VK_1, false);
@@ -312,7 +291,6 @@ public:
             getLilkaBlitCallback()();
         }
     }
-
     bool virtualKeyAvailable() {
         pollLilka();
         return head != tail;
@@ -324,7 +302,6 @@ public:
         tail = (tail + 1) % QSIZE;
         return true;
     }
-
     void emptyVirtualKeyQueue() { head = tail = 0; }
     bool isVKDown(VirtualKey vk) const { return (vk < 300) ? keyState[vk] : false; }
     bool isKeyboardAvailable() const { return true; }
@@ -341,5 +318,4 @@ public:
     Keyboard* keybjoystick() { return &kbd; }
     Mouse* mouse() { return &mse; }
 };
-
 } // namespace fabgl

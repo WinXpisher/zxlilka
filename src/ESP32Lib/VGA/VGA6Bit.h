@@ -109,8 +109,23 @@ public:
     // Correct place ZX display on Lilka
     void blitToLilka() {
         if (!frameBuffer || !dmaFrameBuffer) return;
-        getLastLilkaBlitMs() = millis();
+
         fabgl::LilkaOSKState& osk = fabgl::getLilkaOSK();
+
+        // Limit display refresh when virtual keyboard is hidden
+        static uint32_t lastBlitMs = 0;
+        const uint32_t now = millis();
+
+        const uint32_t minIntervalMs = osk.visible ? 20 : 33;
+
+        if (lastBlitMs != 0 &&
+            now - lastBlitMs < minIntervalMs) {
+            return;
+        }
+
+        lastBlitMs = now;
+        getLastLilkaBlitMs() = now;
+
         int maxY = osk.visible ? 150 : 240;
 
         for (int y0 = 0; y0 < maxY; y0 += STRIP_H) {
